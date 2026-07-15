@@ -31,8 +31,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Estado Global de la Aplicación
     const State = {
-        selectedLayer: null,
-        highlightLayer: null,
+        // La capa seleccionada ahora la gestiona `gestor` (mapa-core.js).
         currentChart: null,
         chartStartIndex: 0,
         claveIndex: new Map() // Para el buscador
@@ -98,69 +97,21 @@ document.addEventListener('DOMContentLoaded', function () {
         };
     }
 
-    function getLayerElements(layer) {
-        const el = (typeof layer.getElement === 'function') ? layer.getElement() : layer._path;
-        if (!el) return [];
-        if (el.tagName && el.tagName.toLowerCase() === 'g') {
-            return Array.from(el.querySelectorAll('path.leaflet-interactive'));
-        }
-        return [el];
-    }
-
     // =============================================================================
     // 4. LÓGICA DE INTERACCIÓN (Hover, Select)
+    // -----------------------------------------------------------------------------
+    // La lógica de resaltar/seleccionar vive ahora en mapa-core.js (compartida con
+    // el mapa de usos). Aquí solo la configuramos con LOS COLORES Y EL COMPORTAMIENTO
+    // propios de este mapa: selección azul y, al seleccionar, abrir el panel lateral.
     // =============================================================================
 
-    function highlightFeature(e) {
-        if (State.selectedLayer === e.target) return;
-        State.highlightLayer = e.target;
-        
-        const isLine = e.target.feature.geometry.type.includes('LineString');
-        State.highlightLayer.setStyle({
-            color: CONFIG.styles.highlight.color,
-            fillColor: isLine ? undefined : CONFIG.styles.defaultFill,
-            fillOpacity: isLine ? undefined : 1
-        });
-    }
-
-    function resetHighlight(e) {
-        // Resetea al estilo original definido en el GeoJSON layer
-        for (const i in e.target._eventParents) {
-            if (typeof e.target._eventParents[i].resetStyle === 'function') {
-                e.target._eventParents[i].resetStyle(e.target);
-            }
-        }
-        // Si es el seleccionado, vuelve a marcarlo como seleccionado
-        if (State.selectedLayer === e.target) markSelected(e.target);
-    }
-
-    function markSelected(layer) {
-        if (typeof layer.bringToFront === 'function') layer.bringToFront();
-        if (typeof layer.setStyle === 'function') layer.setStyle(CONFIG.styles.selected);
-        getLayerElements(layer).forEach(p => p && p.classList.add('feature-selected'));
-    }
-
-    function unmarkSelected(layer) {
-        if (!layer) return;
-        // Reset genérico
-        for (const i in layer._eventParents) {
-            if (typeof layer._eventParents[i].resetStyle === 'function') {
-                layer._eventParents[i].resetStyle(layer);
-            }
-        }
-        getLayerElements(layer).forEach(p => p && p.classList.remove('feature-selected'));
-    }
-
-    function selectLayer(layer, feature, tituloSector) {
-        if (State.selectedLayer && State.selectedLayer !== layer) {
-            unmarkSelected(State.selectedLayer);
-        }
-        State.selectedLayer = layer;
-        markSelected(layer);
-        
-        // Renderizar Panel y Gráfico
-        renderPanel(feature, tituloSector);
-    }
+    const gestor = crearGestorInteraccion({
+        seleccion: CONFIG.styles.selected,                                  // azul
+        resaltadoRelleno: { fillColor: CONFIG.styles.defaultFill, fillOpacity: 1 },
+        resaltadoLinea: { color: CONFIG.styles.highlight.color },
+        // Qué hacer cuando el usuario selecciona un predio en este mapa:
+        alSeleccionar: (layer, feature, tituloSector) => renderPanel(feature, tituloSector)
+    });
 
     // =============================================================================
     // 5. LÓGICA DE GRÁFICOS (CHART.JS)
@@ -373,11 +324,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 const clave = feature.properties?.CLAVE;
                 if (clave) State.claveIndex.set(String(clave).trim().toUpperCase(), layer);
 
-                // Eventos
+                // Eventos (los manejadores vienen del gestor compartido)
                 layer.on({
-                    mouseover: highlightFeature,
-                    mouseout: resetHighlight,
-                    click: () => selectLayer(layer, feature, title)
+                    mouseover: gestor.resaltar,
+                    mouseout: gestor.restaurar,
+                    click: () => gestor.seleccionar(layer, feature, title)
                 });
             }
         });
@@ -390,19 +341,36 @@ document.addEventListener('DOMContentLoaded', function () {
 window.AppSolar = {
     map: map,
     claveIndex: State.claveIndex, // Necesario para buscar el predio 0703010002000
-    selectLayer: selectLayer // Necesario para abrir el panel
+    selectLayer: gestor.seleccionar // Necesario para abrir el panel
 };
 
-    // Cargar las capas dinámicamente
-    // Asegúrate de que las variables json_TOTORACOCHA_1, etc. estén cargadas antes de este script
-    addGeoJsonLayer(typeof json_TOTORACOCHA_1 !== 'undefined' ? json_TOTORACOCHA_1 : undefined, 'Totoracocha', 401);
-    addGeoJsonLayer(typeof json_PRIMERODEMAYO_2 !== 'undefined' ? json_PRIMERODEMAYO_2 : undefined, 'Primero de Mayo', 402);
-    addGeoJsonLayer(typeof json_ORDOEZLASO_3 !== 'undefined' ? json_ORDOEZLASO_3 : undefined, 'Ordoñez Laso', 403);
 
-    // Ajustar vista
-    if (boundsGroup.getLayers().length > 0) {
-        map.fitBounds(boundsGroup.getBounds(), { padding: [50, 50] });
-    }
+    async function cargarCapas() {
+  // Paso 1: lanzar las 3 peticiones AL MISMO TIEMPO
+  const [r1, r2, r3] = await Promise.all([
+    fetch('../data/totoracocha.geojson'),
+    fetch('../data/ordonez-laso.geojson'),
+    fetch('../data/primero-mayo.geojson')
+  ]);
+
+  // Paso 2: convertir las 3 respuestas a objetos JS, también en paralelo
+  const [datosA, datosB, datosC] = await Promise.all([
+    r1.json(),
+    r2.json(),
+    r3.json()
+  ]);
+
+  // Paso 3: ya tienes los 3 datasets, dibuja cada uno como ya sabes hacerlo
+  addGeoJsonLayer(datosA, 'Totoracocha', 401);
+  addGeoJsonLayer(datosB, 'Ordoñez Laso', 402);
+  addGeoJsonLayer(datosC, 'Primero de Mayo', 403);
+
+  if (boundsGroup.getLayers().length > 0) {
+    map.fitBounds(boundsGroup.getBounds(), { padding: [50, 50] });
+  }
+}
+
+cargarCapas();
 
     
   
@@ -437,10 +405,7 @@ window.AppSolar = {
     // Eventos del panel (Cerrar) - Esto se mantiene aquí porque es UI específica
     function closePanel() {
         DOM.panel.classList.add('hidden');
-        if (State.selectedLayer) {
-            unmarkSelected(State.selectedLayer);
-            State.selectedLayer = null;
-        }
+        gestor.limpiarSeleccion();
     }
     if (DOM.closeBtn) DOM.closeBtn.addEventListener('click', closePanel);
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });

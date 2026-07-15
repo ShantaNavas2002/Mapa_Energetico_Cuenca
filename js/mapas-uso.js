@@ -45,88 +45,26 @@ var layer_Positronretina_0 = L.tileLayer('https://a.basemaps.cartocdn.com/light_
 map.addLayer(layer_Positronretina_0);
 
 // =============================================================================
-// GESTIÓN DE INTERACCIÓN Y RESALTADO
+// GESTOR DE INTERACCIÓN (compartido con mapa-fotovoltaico vía mapa-core.js)
+// -----------------------------------------------------------------------------
+// Este mapa selecciona en ROJO y no abre panel lateral: el contenido lo muestra
+// el popup de Leaflet (bindPopup). Por eso no pasamos `alSeleccionar`.
 // =============================================================================
 
-var highlightLayer;
-var __selectedLayer = null;
-
-function highlightFeature(e) {
-    if (__selectedLayer === e.target) return;
-    highlightLayer = e.target;
-
-    if (e.target.feature.geometry.type === 'LineString' || e.target.feature.geometry.type === 'MultiLineString') {
-        highlightLayer.setStyle({ color: '#ffff00' });
-    } else {
-        highlightLayer.setStyle({ fillColor: 'rgba(98, 119, 112)', fillOpacity: 1 });
-    }
-}
-
-// Obtiene elementos SVG asociados a un layer para manipulación de clases CSS
-function getLayerElements(layer) {
-    var el = (typeof layer.getElement === 'function') ? layer.getElement() : layer._path;
-    if (!el) return [];
-    if (el.tagName && el.tagName.toLowerCase() === 'g') {
-        return Array.from(el.querySelectorAll('path.leaflet-interactive'));
-    }
-    return [el];
-}
-
-function markSelected(layer) {
-    if (typeof layer.bringToFront === 'function') layer.bringToFront();
-    if (typeof layer.setStyle === 'function') {
-        layer.setStyle({ weight: 3, color: '#ff0000ff', fillOpacity: 0.85 });
-    }
-    getLayerElements(layer).forEach(p => { if (p) p.classList.add('feature-selected'); });
-}
-
-function unmarkSelected(layer) {
-    if (!layer) return;
-    // Reset estilo capa padre
-    if (layer._eventParents) {
-        Object.values(layer._eventParents).forEach(parent => {
-            if (typeof parent.resetStyle === 'function') parent.resetStyle(layer);
-        });
-    }
-    getLayerElements(layer).forEach(p => { if (p) p.classList.remove('feature-selected'); });
-}
-
-function selectLayer(layer) {
-    if (__selectedLayer && __selectedLayer !== layer) unmarkSelected(__selectedLayer);
-    __selectedLayer = layer;
-    markSelected(layer);
-}
-
-// Gestión del Panel Lateral
-function closeFeaturePanel() {
-    var panel = document.getElementById('featurePanel');
-    if (panel) panel.classList.add('hidden');
-    if (__selectedLayer) {
-        unmarkSelected(__selectedLayer);
-        __selectedLayer = null;
-    }
-}
-
-document.addEventListener('DOMContentLoaded', function () {
-    var btn = document.getElementById('panelCloseBtn');
-    if (btn) {
-        btn.addEventListener('click', closeFeaturePanel);
-        document.addEventListener('keydown', ev => {
-            if (ev.key === 'Escape') closeFeaturePanel();
-        });
-    }
+const gestor = crearGestorInteraccion({
+    seleccion: { weight: 3, color: '#ff0000ff', fillOpacity: 0.85 }
+    // resaltadoRelleno y resaltadoLinea usan los valores por defecto del core.
 });
 
 // =============================================================================
 // LÓGICA DE ESTILOS Y POPUPS
 // =============================================================================
 
-
 function getCategorySettings(categoria) {
     if (!categoria) return DEFAULT_STYLE;
     const cat = String(categoria).toLowerCase().trim();
-    
-    const found = CATEGORY_CONFIG.find(conf => 
+
+    const found = CATEGORY_CONFIG.find(conf =>
         conf.keywords.some(keyword => cat.includes(keyword))
     );
     return found || DEFAULT_STYLE;
@@ -153,13 +91,13 @@ function createPopupContent(props) {
 
     return `
         <div style="min-width: 250px; padding: 10px; font-family: 'Roboto', sans-serif;">
-            <div style="background: linear-gradient(135deg, rgba(98, 119, 112) 0%, rgba(98, 119, 112) 100%); 
+            <div style="background: linear-gradient(135deg, rgba(98, 119, 112) 0%, rgba(98, 119, 112) 100%);
                         padding: 15px; border-radius: 8px 8px 0 0; margin: -10px -10px 15px -10px;">
                 <h3 style="margin: 0; color: white; font-size: 1.2rem; font-weight: 700;">${titulo}</h3>
             </div>
-            <img src="${settings.img}" alt="${titulo}" 
-                 style="width: 100%; height: auto; border-radius: 8px; margin-bottom: 15px; 
-                        box-shadow: 0 2px 8px rgba(0,0,0,0.1);" 
+            <img src="${settings.img}" alt="${titulo}"
+                 style="width: 100%; height: auto; border-radius: 8px; margin-bottom: 15px;
+                        box-shadow: 0 2px 8px rgba(0,0,0,0.1);"
                  onerror="this.onerror=null; this.src='images/default.jpg';">
             <div style="background: #f8fafc; padding: 12px; border-radius: 6px; border-left: 4px solid rgb(238 211 168);">
                 <p style="margin: 0; color: #64748b; font-size: 0.85rem; font-weight: 500; text-transform: uppercase;">
@@ -180,71 +118,77 @@ function createPopupContent(props) {
 map.createPane('pane_CATEGORIAS_4');
 map.getPane('pane_CATEGORIAS_4').style.zIndex = 404;
 
-// ... (código anterior) ...
+// Índice CLAVE -> capa, usado por el buscador.
+const __claveIndex = new Map();
 
-map.createPane('pane_CATEGORIAS_4');
-map.getPane('pane_CATEGORIAS_4').style.zIndex = 404;
 
-// --- AGREGAR ESTA LÍNEA ---
-const __claveIndex = new Map(); 
-// --------------------------
+async function cargarDatos() {
+    // 1. Pedir el archivo de datos (espera hasta que llegue).
+    const respuesta = await fetch('../data/usos.geojson');
 
-// ...
+    // 2. Convertir la respuesta en objeto JavaScript.
+    const datos = await respuesta.json();
 
-var layer_CATEGORIAS_4 = new L.geoJson(json_Usos, {
-    interactive: true,
-    pane: 'pane_CATEGORIAS_4',
-    style: style_CATEGORIAS_4,
-    onEachFeature: function (feature, layer) {
-        if (feature.properties && feature.properties.CLAVE) {
-            // Guardamos: "12345" -> CapaLeaflet
-            __claveIndex.set(String(feature.properties.CLAVE).trim(), layer);
-        }
-        layer.bindPopup(createPopupContent(feature.properties));
-
-        layer.on({
-            mouseover: highlightFeature,
-            mouseout: function (e) {
-                if (e.target._eventParents) {
-                    Object.values(e.target._eventParents).forEach(p => {
-                        if (typeof p.resetStyle === 'function') p.resetStyle(e.target);
-                    });
-                }
-                if (__selectedLayer === e.target) markSelected(e.target);
-            },
-            click: function (e) {
-                selectLayer(layer);
+    // 3. Crear la capa. OJO: este mapa NO tiene addGeoJsonLayer (esa función es
+    //    del fotovoltaico). Aquí la capa se crea directo con L.geoJson, con la
+    //    misma configuración de siempre: estilo por categoría, popup, índice
+    //    para el buscador y eventos del gestor compartido.
+    const layer_CATEGORIAS_4 = new L.geoJson(datos, {
+        interactive: true,
+        pane: 'pane_CATEGORIAS_4',
+        style: style_CATEGORIAS_4,
+        onEachFeature: function (feature, layer) {
+            if (feature.properties && feature.properties.CLAVE) {
+                __claveIndex.set(String(feature.properties.CLAVE).trim(), layer);
             }
+            layer.bindPopup(createPopupContent(feature.properties));
+
+            layer.on({
+                mouseover: gestor.resaltar,
+                mouseout: gestor.restaurar,
+                click: function () { gestor.seleccionar(layer); }
+            });
+        }
+    });
+
+    // 4. Dibujarla y ajustar la vista — DESPUÉS de que los datos llegaron.
+    map.addLayer(layer_CATEGORIAS_4);
+
+    const bounds = layer_CATEGORIAS_4.getBounds();
+    if (bounds.isValid()) map.fitBounds(bounds, { padding: [20, 20] });
+}
+
+cargarDatos(); // llamarla, si no nunca corre
+
+
+// =============================================================================
+// PANEL LATERAL Y BÚSQUEDA
+// =============================================================================
+
+function closeFeaturePanel() {
+    var panel = document.getElementById('featurePanel');
+    if (panel) panel.classList.add('hidden');
+    gestor.limpiarSeleccion();
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    // Botón de cerrar panel + tecla Escape
+    var btn = document.getElementById('panelCloseBtn');
+    if (btn) {
+        btn.addEventListener('click', closeFeaturePanel);
+        document.addEventListener('keydown', ev => {
+            if (ev.key === 'Escape') closeFeaturePanel();
         });
     }
-});
 
-map.addLayer(layer_CATEGORIAS_4);
-
-var bounds = layer_CATEGORIAS_4.getBounds();
-if (bounds.isValid()) map.fitBounds(bounds, { padding: [20, 20] });
-
-// ... (Código anterior igual hasta antes del sistema de búsqueda) ...
-
-// =============================================================================
-// SISTEMA DE BÚSQUEDA CENTRALIZADO
-// =============================================================================
-
-// Esperamos a que el DOM esté listo para buscar los inputs
-document.addEventListener('DOMContentLoaded', function() {
-    
+    // Sistema de búsqueda centralizado (buscador.js)
     initSearchSystem(map, __claveIndex, {
         onFound: (layer) => {
-            // Lógica específica del Térmico: Padding normal y abrir Popup
+            // Lógica específica del mapa de usos: padding simétrico y abrir Popup.
             const b = (typeof layer.getBounds === 'function') ? layer.getBounds() : null;
-            
+
             if (b && b.isValid()) {
-                map.fitBounds(b, { 
-                    maxZoom: 18, 
-                    animate: true, 
-                    padding: [50, 50] // Padding simétrico
-                });
-                
+                map.fitBounds(b, { maxZoom: 18, animate: true, padding: [50, 50] });
                 setTimeout(() => {
                     layer.fire('click');
                     layer.openPopup(); // Este mapa usa Popups
@@ -255,8 +199,4 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
     });
-
 });
-
-
-
