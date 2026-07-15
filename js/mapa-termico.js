@@ -98,7 +98,7 @@ async function initMapAndPreload() {
     } catch (error) {
         console.warn("Iniciando con advertencias:", error);
     } finally {
-        hideLoading(); // ¡AHORA SÍ FUNCIONARÁ!
+        hideLoading(); 
     }
 }
 
