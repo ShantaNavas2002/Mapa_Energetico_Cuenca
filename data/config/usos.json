@@ -1,0 +1,63 @@
+{
+  "mapaUsos": {
+    "categoryConfig": [
+      {
+        "label": "Servicio",
+        "keywords": [
+          "servicio"
+        ],
+        "color": "#F2AB1F",
+        "img": "../images/Servicio.webp"
+      },
+      {
+        "label": "Comercio",
+        "keywords": [
+          "comercio"
+        ],
+        "color": "#ED7D31",
+        "img": "../images/Comercio.webp"
+      },
+      {
+        "label": "Lote Vacante",
+        "keywords": [
+          "desuso",
+          "vacante"
+        ],
+        "color": "#7F7F7F",
+        "img": "../images/Desuso-Vacantes.webp"
+      },
+      {
+        "label": "Espacio Público Abierto",
+        "keywords": [
+          "espacio",
+          "abierto",
+          "parque",
+          "plaza"
+        ],
+        "color": "#668A4C",
+        "img": "../images/Parques-Plaza.webp"
+      },
+      {
+        "label": "Equipamiento Público",
+        "keywords": [
+          "equipamiento"
+        ],
+        "color": "#C00000",
+        "img": "../images/Equipamiento-Publico.webp"
+      },
+      {
+        "label": "Vivienda/Residencia",
+        "keywords": [
+          "vivienda",
+          "residencia"
+        ],
+        "color": "#104358",
+        "img": "../images/Vivienda-Residencia.webp"
+      }
+    ],
+    "defaultStyle": {
+      "color": "#CCCCCC",
+      "img": "images/default.jpg"
+    }
+  }
+}

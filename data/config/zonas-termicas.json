@@ -1,0 +1,51 @@
+{  
+  "mapaTermico": {
+    "zonas": [
+      {
+        "id": 0,
+        "nombre": "Ordóñez Lasso",
+        "imagenUrl": "../images/O-LASSO.webp",
+        "bounds": [
+          [-2.887742, -79.035163],
+          [-2.893486, -79.025961]
+        ],
+        "leyenda": {
+          "titulo": "Temp. Ordóñez Lasso",
+          "min": "0°C",
+          "mid": "24°C",
+          "max": "48°C"
+        }
+      },
+      {
+        "id": 1,
+        "nombre": "Totoracocha",
+        "imagenUrl": "../images/TOTORACOCHA.webp",
+        "bounds": [
+          [-2.889611, -78.979463],
+          [-2.893870, -78.975874]
+        ],
+        "leyenda": {
+          "titulo": "Temp. Totoracocha",
+          "min": "0°C",
+          "mid": "20.5°C",
+          "max": "41°C"
+        }
+      },
+      {
+        "id": 2,
+        "nombre": "Primero de Mayo",
+        "imagenUrl": "../images/PRIMERO-DE-MAYO.webp",
+        "bounds": [
+          [-2.904853, -79.041181],
+          [-2.909150, -79.034282]
+        ],
+        "leyenda": {
+          "titulo": "Temp. Primero de Mayo",
+          "min": "0°C",
+          "mid": "27.5°C",
+          "max": "55°C"
+        }
+      }
+    ]
+  }
+}

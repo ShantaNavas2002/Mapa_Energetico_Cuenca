@@ -2,17 +2,15 @@
 // CONFIGURACIÓN GLOBAL Y ESTILOS
 // =============================================================================
 
-// Mapeo de categorías a colores e imágenes
-const CATEGORY_CONFIG = [
-    { keywords: ['servicio'], color: '#F2AB1F', img: '../images/Servicio.webp' },
-    { keywords: ['comercio'], color: '#ED7D31', img: '../images/Comercio.webp' },
-    { keywords: ['desuso', 'vacante'], color: '#7F7F7F', img: '../images/Desuso-Vacantes.webp' },
-    { keywords: ['espacio', 'abierto', 'parque', 'plaza'], color: '#668A4C', img: '../images/Parques-Plaza.webp' },
-    { keywords: ['equipamiento'], color: '#C00000', img: '../images/Equipamiento-Publico.webp' },
-    { keywords: ['vivienda', 'residencia'], color: '#104358', img: '../images/Vivienda-Residencia.webp' }
-];
+// Mapeo de categorías a colores e imágenes.
+// Vive en data/config/usos.json y se carga con fetch en cargarDatos().
+// `let` porque empieza vacío y se llena cuando llega el archivo.
+let CATEGORY_CONFIG = [];
 
-const DEFAULT_STYLE = { color: '#CCCCCC', img: 'images/default.jpg' };
+// Estilo de respaldo si una categoría no coincide con ninguna keyword.
+// También viene del JSON; este valor inicial es solo un fallback por si
+// el archivo de config no lo trajera.
+let DEFAULT_STYLE = { color: '#CCCCCC', img: 'images/default.jpg' };
 
 // =============================================================================
 // INICIALIZACIÓN DEL MAPA
@@ -112,6 +110,41 @@ function createPopupContent(props) {
 }
 
 // =============================================================================
+// LEYENDA DINÁMICA (data-driven)
+// -----------------------------------------------------------------------------
+// Antes la leyenda estaba escrita a mano en el HTML, duplicando los colores
+// del JSON. Ahora se GENERA desde CATEGORY_CONFIG: una sola fuente de verdad.
+// =============================================================================
+
+function renderLeyenda() {
+    const contenedor = document.getElementById('legendUsosItems');
+    if (!contenedor) return; // por si la página no tiene leyenda
+
+    contenedor.innerHTML = ''; // limpiar por si se re-renderiza
+
+    CATEGORY_CONFIG.forEach(categoria => {
+        // <div class="legend-usos-item">
+        const item = document.createElement('div');
+        item.className = 'legend-usos-item';
+
+        // <span class="legend-usos-color"> con el color de la categoría
+        const color = document.createElement('span');
+        color.className = 'legend-usos-color';
+        color.style.backgroundColor = categoria.color;
+
+        // <span class="legend-usos-label"> con el nombre presentable.
+        // textContent (y no innerHTML) porque es TEXTO: inmune a inyecciones.
+        const label = document.createElement('span');
+        label.className = 'legend-usos-label';
+        label.textContent = categoria.label || categoria.keywords[0];
+
+        item.appendChild(color);
+        item.appendChild(label);
+        contenedor.appendChild(item);
+    });
+}
+
+// =============================================================================
 // CAPA GEOJSON
 // =============================================================================
 
@@ -123,13 +156,27 @@ const __claveIndex = new Map();
 
 
 async function cargarDatos() {
-    // 1. Pedir el archivo de datos (espera hasta que llegue).
-    const respuesta = await fetch('../data/usos.geojson');
+    // 1. Pedir configuración Y datos EN PARALELO (misma técnica que en el
+    //    fotovoltaico: Promise.all lanza ambas peticiones a la vez).
+    const [respConfig, respDatos] = await Promise.all([
+        fetch('../data/config/usos.json'),
+        fetch('../data/usos.geojson')
+    ]);
 
-    // 2. Convertir la respuesta en objeto JavaScript.
-    const datos = await respuesta.json();
+    // 2. Convertir ambas respuestas a objetos.
+    const config = await respConfig.json();
+    const datos = await respDatos.json();
 
-    // 3. Crear la capa. OJO: este mapa NO tiene addGeoJsonLayer (esa función es
+    // 3. Llenar la config ANTES de crear la capa: style_CATEGORIAS_4 y
+    //    createPopupContent la consultan por cada polígono que se dibuja.
+    CATEGORY_CONFIG = config.mapaUsos.categoryConfig;
+    if (config.mapaUsos.defaultStyle) DEFAULT_STYLE = config.mapaUsos.defaultStyle;
+
+    // 3b. Con la config ya en memoria, generamos la leyenda desde los datos.
+    //     Una sola fuente de verdad: mapa y leyenda leen del mismo JSON.
+    renderLeyenda();
+
+    // 4. Crear la capa. OJO: este mapa NO tiene addGeoJsonLayer (esa función es
     //    del fotovoltaico). Aquí la capa se crea directo con L.geoJson, con la
     //    misma configuración de siempre: estilo por categoría, popup, índice
     //    para el buscador y eventos del gestor compartido.
@@ -151,7 +198,7 @@ async function cargarDatos() {
         }
     });
 
-    // 4. Dibujarla y ajustar la vista — DESPUÉS de que los datos llegaron.
+    // 5. Dibujarla y ajustar la vista — DESPUÉS de que los datos llegaron.
     map.addLayer(layer_CATEGORIAS_4);
 
     const bounds = layer_CATEGORIAS_4.getBounds();

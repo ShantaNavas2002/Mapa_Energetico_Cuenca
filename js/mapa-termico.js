@@ -1,29 +1,11 @@
 // =============================================================================
 // 1. CONFIGURACIÓN DE ZONAS
+// -----------------------------------------------------------------------------
+// La configuración vive ahora en data/config/zonas-termicas.json y se carga
+// con fetch en initMapAndPreload(). Se declara con `let` (no `const`) porque
+// empieza vacía y se LLENA cuando el fetch responde.
 // =============================================================================
-const ZONAS = [
-    {
-        id: 0,
-        nombre: "Ordóñez Lasso",
-        imagenUrl: '../images/O-LASSO.webp',
-        bounds: [[-2.887742, -79.035163], [-2.893486, -79.025961]],
-        leyenda: { titulo: "Temp. Ordóñez Lasso", min: "0°C", mid: "24°C", max: "48°C" }
-    },
-    {
-        id: 1,
-        nombre: "Totoracocha",
-        imagenUrl: '../images/TOTORACOCHA.webp',
-        bounds: [[-2.889611, -78.979463], [-2.893870, -78.975874]],
-        leyenda: { titulo: "Temp. Totoracocha", min: "0°C", mid: "20.5°C", max: "41°C" }
-    },
-    {
-        id: 2,
-        nombre: "Primero de Mayo",
-        imagenUrl: '../images/PRIMERO-DE-MAYO.webp',
-        bounds: [[-2.904853, -79.041181], [-2.909150, -79.034282]],
-        leyenda: { titulo: "Temp. Primero de Mayo", min: "0°C", mid: "27.5°C", max: "55°C" }
-    }
-];
+let ZONAS = []; 
 
 // =============================================================================
 // 2. GESTIÓN DE ESTADO Y DOM
@@ -85,9 +67,16 @@ async function initMapAndPreload() {
     if(DOM.loadingText) DOM.loadingText.textContent = "Preparando visualización...";
 
     try {
+        // 1. Cargar la configuración de zonas ANTES de usarla.
+        //    Si esto fallara, saltamos al catch y el mapa base igual se muestra.
+        const respuesta = await fetch('../data/config/zonas-termicas.json');
+        const config = await respuesta.json();
+        ZONAS = config.mapaTermico.zonas;
+
+        // 2. Con ZONAS ya llena, precargamos el mapa base y las imágenes térmicas.
         const baseMapPromise = new Promise((resolve) => {
             state.baseLayer.on('load', resolve);
-            setTimeout(resolve, 3000); 
+            setTimeout(resolve, 3000);
         });
 
         const imagePromises = ZONAS.map(zona => preloadImageAndDecode(zona.imagenUrl));
